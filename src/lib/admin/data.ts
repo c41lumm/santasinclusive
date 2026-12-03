@@ -152,3 +152,14 @@ export async function missingDetailsDue() {
     unreachable: rows.filter((r) => !r.has_email && !r.has_phone).length,
   };
 }
+
+/** Free (not booked, not blocked, not held for the waitlist) times on each open day from `from` on, for "Block free times" */
+export async function freeTimesFrom(from: string) {
+  return await db()`
+    select sl.day::text as day, count(*)::int as free
+    from slots sl join opening_days od on od.day = sl.day
+    where sl.day >= ${from}::date and not od.closed and not sl.blocked
+      and not exists (select 1 from bookings b where b.slot_id = sl.id and b.status in ('pending_review', 'confirmed'))
+      and not exists (select 1 from waitlist_entries w where w.offer_slot_id = sl.id and w.status = 'offered' and w.offer_expires_at > now())
+    group by sl.day order by sl.day` as { day: string; free: number }[];
+}
