@@ -61,6 +61,15 @@ export default async function Visit({ params, searchParams }: {
     <div className="wrap page" style={{ maxWidth: 1140 }}>
       {done && banners[done] ? <div className="success" role="status"><p>{banners[done]}</p></div> : null}
 
+      {/* First on the page while we have no mobile, so it is the first thing seen from the email asking for one */}
+      {canChange && contact && !contact.has_phone ? (
+        <section aria-labelledby="mobile-h" id="mobile" className="card card-warn" style={{ margin: '8px auto 32px', maxWidth: 640 }}>
+          <h2 id="mobile-h" style={{ fontSize: '1.5rem', fontWeight: 600 }}>Add your mobile number</h2>
+          <p>So we can get in touch on the day if you are running late or anything changes. We will only use it about your visit.</p>
+          <MobileForm action={addMobile.bind(null, token)} />
+        </section>
+      ) : null}
+
       <section aria-labelledby="done-h" className="hero" style={{ marginBottom: 40 }}>
         <Image src="/images/illustration-santa-waving.png" alt="Santa smiling and waving" width={213} height={300} className="hero-art" style={{ maxHeight: 300 }} priority />
         <div className="text" style={{ flexBasis: 460 }}>
@@ -112,14 +121,6 @@ export default async function Visit({ params, searchParams }: {
               <Link className="btn" href={`${base}/about`}>Tell us about {name || 'your visitors'}</Link>
             </section>
           )) : null}
-
-          {canChange && contact && !contact.has_phone ? (
-            <section aria-labelledby="mobile-h" className="card card-warn">
-              <h2 id="mobile-h" style={{ fontSize: '1.5rem', fontWeight: 600 }}>Add your mobile</h2>
-              <p>So we can get in touch on the day if you are running late or anything changes. We will only use it about your visit.</p>
-              <MobileForm action={addMobile.bind(null, token)} />
-            </section>
-          ) : null}
 
           {active && !b.started ? (
             <section aria-labelledby="rem-h" className="card">
