@@ -3,6 +3,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getBooking, getSeason } from '@/lib/public-data';
+import { db } from '@/lib/db';
+import { addMobile } from './actions';
+import { MobileForm } from './mobile-form';
 import { visitWhen } from '@/lib/dates';
 import { site } from '@/lib/site';
 import { Bell, Calendar, Check, Clock, Family, Map, Pin } from '@/components/icons';
@@ -34,6 +37,9 @@ export default async function Visit({ params, searchParams }: {
   if (!b) notFound();
 
   const base = `/booking/${token}`;
+  // Whether we have a way to reach them on the day (read with the server's connection; only yes or no is used)
+  const [contact] = await db()`select h.phone is not null as has_phone from bookings b join households h on h.id = b.household_id
+    where b.manage_token = ${token}::uuid` as { has_phone: boolean }[];
   const active = b.status === 'confirmed' || b.status === 'pending_review';
   const canChange = active && !b.started;
   const daysAway = Math.round((Date.parse(`${b.day}T12:00:00Z`) - Date.now()) / 86_400_000);
@@ -106,6 +112,14 @@ export default async function Visit({ params, searchParams }: {
               <Link className="btn" href={`${base}/about`}>Tell us about {name || 'your visitors'}</Link>
             </section>
           )) : null}
+
+          {canChange && contact && !contact.has_phone ? (
+            <section aria-labelledby="mobile-h" className="card card-warn">
+              <h2 id="mobile-h" style={{ fontSize: '1.5rem', fontWeight: 600 }}>Add your mobile</h2>
+              <p>So we can get in touch on the day if you are running late or anything changes. We will only use it about your visit.</p>
+              <MobileForm action={addMobile.bind(null, token)} />
+            </section>
+          ) : null}
 
           {active && !b.started ? (
             <section aria-labelledby="rem-h" className="card">

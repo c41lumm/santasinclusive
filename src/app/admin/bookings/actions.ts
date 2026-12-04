@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireStaff } from '@/lib/auth/staff';
 import { asStaff, db } from '@/lib/db';
-import { contactForBooking, daySlots, isUuid, missingDetailsDue } from '@/lib/admin/data';
+import { contactForBooking, daySlots, isUuid, missingDetailsDue, missingMobileDue } from '@/lib/admin/data';
 import { send } from '@/lib/notify/send';
 import { templates } from '@/lib/notify/templates';
 import { alertLateCancellation } from '@/lib/notify/late-cancel-alert';
@@ -68,6 +68,64 @@ export async function remindMissingDetails(_prev: FormState, _fd: FormData): Pro
   revalidatePath('/admin/messages');
   if (!ids.length) return { done: 'Nobody to remind right now.' };
   const more = ids.length > 200 ? ' There are more: press again.' : '';
+  return failed
+    ? { errors: [{ message: `Sent to ${sent} ${sent === 1 ? 'family' : 'families'}. ${failed} did not send: see Messages for why.${more}` }] }
+    : { done: `Sent to ${sent} ${sent === 1 ? 'family' : 'families'}.${more}` };
+}
+
+/**
+ * Blocks every time nobody has booked on the given days, so families can no longer book them. The times are added
+ * to each day's own breaks (copying the every-day breaks first), so they show as blocked on Visit times and can be
+ * opened again there. All or nothing: if a family books one of the times meanwhile, nothing changes.
+ */
+export async function blockFreeTimes(days: string[], _prev: FormState, _fd: FormData): Promise<FormState> {
+  await requireStaff(['admin']);
+  const list = days.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  if (!list.length) return problem('There are no days to block.');
+  let blocked = 0;
+  try {
+    const [, , added] = await asStaff((sql) => [
+      // Days using the every-day breaks get their own copy, so blocking extra times there keeps the usual breaks
+      sql`insert into blocked_times (day, starts_at, reason)
+          select od.day, bt.starts_at, bt.reason from opening_days od cross join blocked_times bt
+          where od.day = any(${list}::date[]) and not od.closed and not od.own_breaks and bt.day is null
+          on conflict (day, starts_at) do nothing`,
+      sql`update opening_days set own_breaks = true where day = any(${list}::date[]) and not closed and not own_breaks`,
+      sql`insert into blocked_times (day, starts_at, reason)
+          select sl.day, sl.starts_at, 'Not booked' from slots sl join opening_days od on od.day = sl.day
+          where sl.day = any(${list}::date[]) and not od.closed and not sl.blocked
+            and not exists (select 1 from bookings b where b.slot_id = sl.id and b.status in ('pending_review', 'confirmed'))
+            and not exists (select 1 from waitlist_entries w where w.offer_slot_id = sl.id and w.status = 'offered' and w.offer_expires_at > now())
+          on conflict (day, starts_at) do nothing
+          returning starts_at`,
+      sql`select regenerate_slots(d) from unnest(${list}::date[]) as d`,
+    ]);
+    blocked = (added as unknown[]).length;
+  } catch (e) {
+    if (String(e).includes('BOOKINGS_AFFECTED')) return problem('Nothing was blocked: a family has just booked one of these times. Please try again.');
+    return problem('Nothing was blocked. Please try again.');
+  }
+  revalidatePath('/admin', 'layout');
+  revalidatePath('/', 'layout');
+  return { done: blocked ? `Blocked ${blocked} free ${blocked === 1 ? 'time' : 'times'}. Open any again on Visit times.` : 'There were no free times to block.' };
+}
+
+/** Emails every upcoming family who gave no mobile, asking them to add one so we can reach them on the day */
+export async function askForMobiles(_prev: FormState, _fd: FormData): Promise<FormState> {
+  await requireStaff(['admin']);
+  const ids = await missingMobileDue();
+  let sent = 0, failed = 0;
+  for (const id of ids.slice(0, 250)) {
+    const c = await contactForBooking(id);
+    if (!c?.email || c.phone) continue;
+    const results = await send({ email: c.email, channels: ['email'] }, templates.addMobile(c.visit), { booking_id: c.bookingId, template: 'addMobile' });
+    if (results.some((r) => r.ok)) sent++; else failed++;
+    await pause(250); // stay inside Resend's sending limit
+  }
+  revalidatePath('/admin/bookings');
+  revalidatePath('/admin/messages');
+  if (!ids.length) return { done: 'Nobody to ask right now.' };
+  const more = ids.length > 250 ? ' There are more: press again.' : '';
   return failed
     ? { errors: [{ message: `Sent to ${sent} ${sent === 1 ? 'family' : 'families'}. ${failed} did not send: see Messages for why.${more}` }] }
     : { done: `Sent to ${sent} ${sent === 1 ? 'family' : 'families'}.${more}` };

@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireStaff } from '@/lib/auth/staff';
-import { adminSeason, dayRows, missingDetailsDue, openingDays, searchBookings, type DayRow, type SearchHit } from '@/lib/admin/data';
+import { adminSeason, dayRows, freeTimesFrom, missingDetailsDue, missingMobileDue, openingDays, searchBookings, type DayRow, type SearchHit } from '@/lib/admin/data';
 import { dayName, dayParts, visitWhen } from '@/lib/dates';
 import { render, templates } from '@/lib/notify/templates';
 import { savedWording } from '@/lib/notify/wording';
-import { cancelBooking, confirmBooking, markArrived, remindMissingDetails, sendMessages } from './actions';
+import { askForMobiles, blockFreeTimes, cancelBooking, confirmBooking, markArrived, remindMissingDetails, sendMessages } from './actions';
 import { OneButton } from '../admin-action';
 import { Composer } from './composer';
 
@@ -88,12 +88,14 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
     const text = (m: ReturnType<typeof templates.runningLate>) => (m.wording ? render(m.wording.name, m.wording.vars, saved.get(m.wording.name)).text : m.text);
     return {
       reminder: tidy(text(templates.reminder7d(v))), confirm: tidy(text(templates.confirm48h(v))),
-      details: tidy(text(templates.missingDetails(v))), late: text(templates.runningLate()),
+      details: tidy(text(templates.missingDetails(v))), late: text(templates.runningLate()), mobile: tidy(text(templates.addMobile(v))),
     };
   };
 
   const isAdmin = me.role === 'admin';
   const due = isAdmin ? await missingDetailsDue() : null;
+  const noMobile = isAdmin ? await missingMobileDue() : null;
+  const free = isAdmin && sp.compose === 'block' ? await freeTimesFrom(day < today ? today : day) : null;
 
   return (
     <>
@@ -104,6 +106,8 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
         </div>
         <div className="btn-row">
           <Link className="btn btn-outline" href={base({ compose: 'day' })}>Message everyone this day</Link>
+          {isAdmin ? <Link className="btn btn-outline" href={`${base({ compose: 'block' })}#booking`}>Block free times</Link> : null}
+          {noMobile ? <Link className="btn btn-outline" href={`${base({ compose: 'mobile' })}#booking`}>Ask for mobile numbers ({noMobile.length})</Link> : null}
           {due ? <Link className="btn btn-outline" href={`${base({ compose: 'missing' })}#booking`}>Remind everyone with missing details ({due.ids.length})</Link> : null}
           <Link className="btn" href={`/admin/bookings/new?day=${day}`}>Add booking</Link>
         </div>
@@ -175,7 +179,11 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
         </section>
 
         <aside aria-label="Booking details" className="a-side" id="booking">
-          {sp.compose === 'missing' && due ? (
+          {sp.compose === 'mobile' && noMobile ? (
+            <AskMobilePanel n={noMobile.length} preview={preview('Alex', 'Saturday 6 December at 10:30').mobile} close={base({})} />
+          ) : sp.compose === 'block' && free ? (
+            <BlockFreePanel day={day} free={free} close={base({})} />
+          ) : sp.compose === 'missing' && due ? (
             <MissingDetailsPanel due={due} preview={preview('Alex', 'Saturday 6 December at 10:30').details} close={base({})} />
           ) : sp.compose === 'day' ? (
             <Composer to={`Every family booked on ${dayName(day)} (${active.length})`}
@@ -195,6 +203,52 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
         </aside>
       </div>
     </>
+  );
+}
+
+function AskMobilePanel({ n, preview, close }: { n: number; preview: string; close: string }) {
+  return (
+    <section className="a-panel" aria-labelledby="mobile-h">
+      <h2 id="mobile-h">Ask for mobile numbers</h2>
+      {n ? <p>This emails <strong>{n} {n === 1 ? 'family' : 'families'}</strong> with a visit coming up who gave an email but no mobile,
+        asking them to add one so we can reach them on the day if they are running late.</p>
+        : <p>There is nobody to ask right now.</p>}
+      <p className="small">They add it from the link to their booking. Groups that gave a phone number for the day, families who booked in
+        the last day, and families asked in the last 3 days are left out, so pressing it twice will not send twice.</p>
+      <details>
+        <summary>See the message</summary>
+        <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{preview}</p>
+        <p className="small">Change the wording in Message wording, under Add a mobile number.</p>
+      </details>
+      {n ? <OneButton action={askForMobiles} label={`Email ${n} ${n === 1 ? 'family' : 'families'}`} /> : null}
+      <p style={{ marginBottom: 0 }}><Link href={close}>Close</Link></p>
+    </section>
+  );
+}
+
+function BlockFreePanel({ day, free, close }: { day: string; free: { day: string; free: number }[]; close: string }) {
+  const thisDay = free.find((f) => f.day === day)?.free ?? 0;
+  const total = free.reduce((n, f) => n + f.free, 0);
+  const times = (n: number) => `${n} free ${n === 1 ? 'time' : 'times'}`;
+  return (
+    <section className="a-panel" aria-labelledby="block-h">
+      <h2 id="block-h">Block free times</h2>
+      <p>Blocking a time stops families booking it. Booked times, and times held for someone on the waitlist, are left as they are.</p>
+      <h3 style={{ fontSize: '1rem', margin: '16px 0 6px' }}>{dayName(day)}</h3>
+      {thisDay
+        ? <OneButton action={blockFreeTimes.bind(null, [day])} label={`Block ${times(thisDay)} on this day`} />
+        : <p className="small" style={{ margin: 0 }}>No free times left on this day.</p>}
+      <h3 style={{ fontSize: '1rem', margin: '20px 0 6px' }}>Every day from {dayName(free[0]?.day ?? day)}</h3>
+      {total ? (
+        <>
+          <p className="small" style={{ margin: '0 0 8px' }}>{free.map((f) => `${dayParts(f.day).weekday} ${dayParts(f.day).date}: ${f.free}`).join(' · ')}</p>
+          <OneButton action={blockFreeTimes.bind(null, free.map((f) => f.day))} label={`Block all ${times(total)}`} />
+        </>
+      ) : <p className="small" style={{ margin: 0 }}>No free times left.</p>}
+      <p className="small">To open a time again, go to Visit times, choose the day and tap the time. Blocked days keep their usual breaks,
+        but later changes to the every-day breaks will not apply to them.</p>
+      <p style={{ marginBottom: 0 }}><Link href={close}>Close</Link></p>
+    </section>
   );
 }
 

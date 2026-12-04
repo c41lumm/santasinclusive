@@ -1,7 +1,7 @@
 'use server';
 import { redirect } from 'next/navigation';
-import { asPublic } from '@/lib/db';
-import { detailsSchema, finishedDetailsSchema } from '@/lib/booking-schema';
+import { asPublic, db } from '@/lib/db';
+import { detailsSchema, finishedDetailsSchema, ukMobile } from '@/lib/booking-schema';
 import { bookingContact } from '@/lib/booking-contact';
 import { isToken } from '@/lib/public-data';
 import { send } from '@/lib/notify/send';
@@ -62,4 +62,21 @@ export async function confirmVisit(token: string, _prev: FormState, _fd: FormDat
     return problem(messages[dbCode(e)]);
   }
   redirect(`/booking/${token}?done=confirmed`);
+}
+
+/**
+ * "Add your mobile": so the team can reach the family on the day. Only fills in a missing number on a visit that is
+ * still booked; it never changes a number already given, or how they chose to get their reminders.
+ */
+export async function addMobile(token: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  if (!isToken(token)) return problem(messages.NOT_FOUND);
+  const phone = ukMobile.safeParse(text(fd, 'phone') ?? '');
+  if (!phone.success) return { errors: [{ field: 'phone', message: 'Please give a UK mobile number, starting 07' }] };
+  const done = await db()`
+    update households h set phone = ${phone.data}
+    from bookings b
+    where b.manage_token = ${token}::uuid and b.household_id = h.id and b.status in ('pending_review', 'confirmed') and h.phone is null
+    returning h.id` as { id: string }[];
+  if (!done.length) return problem('We could not add it. If you have already given us a mobile, there is nothing more to do.');
+  return { done: 'Thank you. We will only use it to reach you about your visit.' };
 }
