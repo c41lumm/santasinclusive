@@ -95,7 +95,15 @@ export async function addHelper(_prev: FormState, fd: FormData): Promise<FormSta
     weeks: all(fd, 'weeks'), day_types: all(fd, 'day_types'), note: text(fd, 'note'),
   });
   if (!parsed.success) return { errors: parsed.error.issues.map((i) => ({ field: String(i.path[0]), message: i.message })) };
-  const { name, email, role, phone, weeks, day_types, note } = parsed.data;
+  return createHelper(me, parsed.data);
+}
+
+/**
+ * Gives someone access: a sign-in account (or their existing one), their role here, and a welcome message telling
+ * them how to sign in. Not exported, so only the actions here (which check the caller is an admin) can use it.
+ */
+async function createHelper(me: { name: string }, h: z.infer<typeof addSchema>, alreadyHelper?: 'link'): Promise<FormState> {
+  const { name, email, role, phone, weeks, day_types, note } = h;
 
   // No email: they sign in with a code texted to their mobile. Their account gets a hidden placeholder email on our own
   // domain and a random password, kept encrypted so the server can sign them in once their code is right.
@@ -134,6 +142,11 @@ export async function addHelper(_prev: FormState, fd: FormData): Promise<FormSta
   let userId = existing?.id;
   if (userId) {
     const [[already]] = await asStaff((sql) => [sql`select 1 as x from staff where user_id = ${userId}::uuid`]) as unknown as [[{ x: number } | undefined]];
+    if (already && alreadyHelper === 'link') {
+      // Approving an application from someone who already has access: just link the application to them
+      await makeVolunteer(userId, name, email, role, phone, me.name, { weeks, day_types, note });
+      return { done: `${name} already had access, so their application is now linked to it.` };
+    }
     if (already) return problem(`${email} is already a helper.`, 'email');
     const { error } = await auth.admin.setRole({ userId, role: authRole(role) });
     if (error) return problem(error.status === 403 || error.status === 401 ? NO_AUTH_ADMIN : 'Could not give them access. Please try again.');
@@ -232,3 +245,33 @@ export async function stopViewingAs() {
   redirect(v ? `/admin/helpers/${v.userId}` : '/admin');
 }
 
+
+/**
+ * "Approve" on Helper applications, and "Give them access" for anyone approved before it did this: marks the
+ * application approved and makes them a helper, so they can sign in and see their shifts.
+ */
+export async function approveVolunteer(id: string, _prev: FormState, _fd: FormData): Promise<FormState> {
+  const me = await requireStaff(['admin']);
+  if (!isUuid(id)) return problem('Could not find this application. Please reload the page.');
+  const [[v]] = await asStaff((sql) => [sql`
+    select name, email::text as email, phone, role::text as role, user_id from volunteers where id = ${id}::uuid`]) as unknown as
+    [[{ name: string; email: string | null; phone: string | null; role: StaffRole; user_id: string | null } | undefined]];
+  if (!v) return problem('Could not find this application. Please reload the page.');
+  if (!v.user_id) {
+    const parsed = addSchema.safeParse({ name: v.name, email: v.email ?? '', role: v.role, phone: optionalMobile.safeParse(v.phone ?? '').data,
+      weeks: [], day_types: [] });
+    if (!parsed.success) return problem(`Could not make ${v.name} a helper: ${parsed.error.issues[0]?.message ?? 'their details need checking'}. You can add them on the Dashboard instead.`);
+    const made = await createHelper(me, parsed.data, 'link');
+    if (made.errors?.length) return made;
+  }
+  // Records who approved it, if it was not already approved
+  await asStaff((sql) => [sql`
+    update volunteers set status = 'approved', checks_confirmed_at = coalesce(checks_confirmed_at, now()),
+      approved_by = case when status = 'approved' then approved_by else ${me.name} end,
+      approved_at = case when status = 'approved' then approved_at else now() end
+    where id = ${id}::uuid`]);
+  revalidatePath('/admin');
+  revalidatePath('/admin/volunteers');
+  revalidatePath('/admin/rota');
+  return { done: v.user_id ? `${v.name} is approved.` : `${v.name} is approved and is now a helper. We have sent them how to sign in.` };
+}
