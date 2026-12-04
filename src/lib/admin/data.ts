@@ -163,3 +163,21 @@ export async function freeTimesFrom(from: string) {
       and not exists (select 1 from waitlist_entries w where w.offer_slot_id = sl.id and w.status = 'offered' and w.offer_expires_at > now())
     group by sl.day order by sl.day` as { day: string; free: number }[];
 }
+
+/**
+ * Upcoming confirmed bookings with an email but no mobile, for the "Ask for mobile numbers" button. Leaves out
+ * groups that gave a phone number for the day, bookings made in the last day, and families asked in the last 3 days.
+ */
+export async function missingMobileDue() {
+  const rows = await db()`
+    select b.id
+    from bookings b join slots sl on sl.id = b.slot_id join households h on h.id = b.household_id
+    where b.status = 'confirmed' and h.phone is null and h.email is not null
+      and not (b.type = 'group' and b.group_phone is not null)
+      and sl.day >= (now() at time zone 'Europe/London')::date
+      and b.created_at < now() - interval '1 day'
+      and not exists (select 1 from messages m where m.booking_id = b.id and m.status = 'sent'
+                      and m.template = 'addMobile' and m.created_at > now() - interval '3 days')
+    order by sl.day, sl.starts_at` as { id: string }[];
+  return rows.map((r) => r.id);
+}

@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireStaff } from '@/lib/auth/staff';
 import { asStaff, db } from '@/lib/db';
-import { contactForBooking, daySlots, isUuid, missingDetailsDue } from '@/lib/admin/data';
+import { contactForBooking, daySlots, isUuid, missingDetailsDue, missingMobileDue } from '@/lib/admin/data';
 import { send } from '@/lib/notify/send';
 import { templates } from '@/lib/notify/templates';
 import { checkBooking, contactEditSchema } from '@/lib/booking-schema';
@@ -107,6 +107,27 @@ export async function blockFreeTimes(days: string[], _prev: FormState, _fd: Form
   revalidatePath('/admin', 'layout');
   revalidatePath('/', 'layout');
   return { done: blocked ? `Blocked ${blocked} free ${blocked === 1 ? 'time' : 'times'}. Open any again on Visit times.` : 'There were no free times to block.' };
+}
+
+/** Emails every upcoming family who gave no mobile, asking them to add one so we can reach them on the day */
+export async function askForMobiles(_prev: FormState, _fd: FormData): Promise<FormState> {
+  await requireStaff(['admin']);
+  const ids = await missingMobileDue();
+  let sent = 0, failed = 0;
+  for (const id of ids.slice(0, 250)) {
+    const c = await contactForBooking(id);
+    if (!c?.email || c.phone) continue;
+    const results = await send({ email: c.email, channels: ['email'] }, templates.addMobile(c.visit), { booking_id: c.bookingId, template: 'addMobile' });
+    if (results.some((r) => r.ok)) sent++; else failed++;
+    await pause(250); // stay inside Resend's sending limit
+  }
+  revalidatePath('/admin/bookings');
+  revalidatePath('/admin/messages');
+  if (!ids.length) return { done: 'Nobody to ask right now.' };
+  const more = ids.length > 250 ? ' There are more: press again.' : '';
+  return failed
+    ? { errors: [{ message: `Sent to ${sent} ${sent === 1 ? 'family' : 'families'}. ${failed} did not send: see Messages for why.${more}` }] }
+    : { done: `Sent to ${sent} ${sent === 1 ? 'family' : 'families'}.${more}` };
 }
 
 export async function markArrived(id: string) {

@@ -75,6 +75,13 @@ export const messageDefs = {
     body: 'Santa would love to know more about {name} before your visit. It takes about five minutes: {booking_link}',
     vars: visitVars, required: ['booking_link'],
   },
+  addMobile: {
+    label: 'Add a mobile number', group: 'Bookings',
+    when: 'When an admin presses Ask for mobile numbers on Bookings, to families who gave an email but no mobile.',
+    subject: 'Can we have a mobile number for your visit?',
+    body: "Santa is looking forward to seeing {name} on {when}! 🎄\n\nWe don't have a mobile number for you yet. Please add one, so we can get in touch on the day if you're running late or anything changes. It only takes a moment:\n{booking_link}\n\nAll the team at Santa's Inclusive Grotto",
+    vars: visitVars, required: ['booking_link'],
+  },
   alreadyBooked: {
     label: 'Already booked', group: 'Bookings', when: 'When a family tries to book a second visit. Sent to their own email or phone only.',
     subject: 'Your existing visit to Santa',
@@ -212,6 +219,7 @@ export const templates = {
   reminder7d: (v: Visit) => render('reminder7d', visit(v)),
   confirm48h: (v: Visit) => render('confirm48h', visit(v)),
   missingDetails: (v: Visit) => render('missingDetails', visit(v)),
+  addMobile: (v: Visit) => render('addMobile', visit(v)),
   alreadyBooked: (v: Visit) => render('alreadyBooked', visit(v)),
   moved: (v: Visit) => render('moved', visit(v)),
   cancelled: (v: Visit) => render('cancelled', visit(v)),
