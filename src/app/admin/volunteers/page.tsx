@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { OneButton } from '../admin-action';
+import { approveVolunteer } from '../helpers-actions';
 import { requireStaff } from '@/lib/auth/staff';
 import { asStaff } from '@/lib/db';
 import { setVolunteerStatus } from '../more-actions';
@@ -7,7 +9,7 @@ import { setVolunteerStatus } from '../more-actions';
 export const metadata: Metadata = { title: 'Helper applications' };
 
 type Vol = { id: string; name: string; email: string; phone: string; role: string; town: string | null; available_weeks: string[];
-  day_types: string[]; experience: string | null; why: string | null; own_suit: boolean | null; status: string; created_at: string; approved_by: string | null; approved_at: string | null; notes: string | null };
+  day_types: string[]; experience: string | null; why: string | null; own_suit: boolean | null; status: string; created_at: string; user_id: string | null; approved_by: string | null; approved_at: string | null; notes: string | null };
 const roleLabel: Record<string, string> = { santa: 'Santa', elf: 'Elf', lead_elf: 'Lead elf' };
 const statusInfo: Record<string, [string, string]> = {
   applied: ['New', 'tag-amber'], chat_booked: ['Chat booked', 'tag-grey'], checks_done: ['Checks done', 'tag-grey'],
@@ -26,7 +28,7 @@ export default async function Volunteers({ searchParams }: { searchParams: Promi
   const show = tabs.some(([k]) => k === sp.show) ? sp.show! : 'new';
   const [rows] = await asStaff((sql) => [sql`
     select id, name, email::text as email, phone, role::text as role, town, available_weeks, day_types, experience, why, own_suit, status,
-           approved_by, approved_at::text as approved_at, notes,
+           approved_by, approved_at::text as approved_at, notes, user_id,
            created_at::text as created_at
     from volunteers order by created_at`]);
   const all = rows as Vol[];
@@ -52,13 +54,16 @@ export default async function Volunteers({ searchParams }: { searchParams: Promi
           <section className="a-panel" key={v.id} aria-labelledby={`v-${v.id}`}>
             <div className="admin-head" style={{ alignItems: 'flex-start', marginBottom: 10 }}>
               <div>
-                <h2 id={`v-${v.id}`} style={{ margin: 0 }}>{v.name} <span className="tag tag-grey">{roleLabel[v.role] ?? v.role}</span> <span className={`tag ${cls}`}>{label}</span></h2>
+                <h2 id={`v-${v.id}`} style={{ margin: 0 }}>{v.name} <span className="tag tag-grey">{roleLabel[v.role] ?? v.role}</span> <span className={`tag ${cls}`}>{label}</span>
+                  {v.status === 'approved' && !v.user_id ? <> <span className="tag tag-amber">Cannot sign in yet</span></> : null}</h2>
                 <p className="muted" style={{ margin: 0 }}>{[v.email, v.phone, v.town].filter(Boolean).join(', ')}</p>
               </div>
               <div className="a-chips">
-                {(next[v.status] ?? []).map(([l, s]) => (
-                  <form key={s} action={setVolunteerStatus.bind(null, v.id, s)}><button type="submit" className={`btn btn-sm${s === 'approved' ? '' : ' btn-plain'}`} aria-label={`${l}: ${v.name}`}>{l}</button></form>
-                ))}
+                {(next[v.status] ?? []).map(([l, s]) => s === 'approved'
+                  ? <OneButton key={s} action={approveVolunteer.bind(null, v.id)} label={`Approve ${v.name.split(' ')[0]}`} />
+                  : <form key={s} action={setVolunteerStatus.bind(null, v.id, s)}><button type="submit" className="btn btn-sm btn-plain" aria-label={`${l}: ${v.name}`}>{l}</button></form>)}
+                {v.status === 'approved' && !v.user_id
+                  ? <OneButton action={approveVolunteer.bind(null, v.id)} label={`Give ${v.name.split(' ')[0]} access`} /> : null}
                 {v.status !== 'declined' ? (
                   <form action={setVolunteerStatus.bind(null, v.id, 'declined')}><button type="submit" className="btn btn-sm btn-plain" aria-label={`Decline ${v.name}`}>Decline</button></form>
                 ) : (
