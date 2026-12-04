@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireStaff } from '@/lib/auth/staff';
 import { signOut } from '../(site)/staff/actions';
+import { unreadCancellations } from '@/lib/admin/cancel-notices';
 import { AdminNav, type NavItem } from './admin-nav';
 import { ViewingAsBar } from './viewing-as-bar';
 
@@ -30,7 +31,9 @@ const items: NavItem[] = [
 /** The admin area: admins and lead elves. Pages marked admin-only check that again themselves. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const me = await requireStaff(['admin', 'lead_elf']);
-  const visible = items.filter((i) => me.role === 'admin' || !adminOnly.has(i.href));
+  const bell = await unreadCancellations().catch(() => 0);
+  const visible = items.filter((i) => me.role === 'admin' || !adminOnly.has(i.href))
+    .map((i) => (i.href === '/admin/inbox' || i.href === '/admin/cancellations' ? { ...i, bell } : i));
   return (
     <>
     <ViewingAsBar />

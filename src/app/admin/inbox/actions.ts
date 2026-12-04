@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { Resend } from 'resend';
 import { requireStaff } from '@/lib/auth/staff';
 import { inboxEmail, parseAddress } from '@/lib/admin/inbox';
+import { noticeKey } from '@/lib/admin/cancel-notices';
 import { db } from '@/lib/db';
 import type { FormState } from '@/lib/forms';
 import { site } from '@/lib/site';
@@ -67,4 +68,14 @@ export async function setArchived(id: string, archived: boolean) {
              on conflict (email_id) do update set archived_at = ${archived ? new Date() : null}`;
   revalidatePath('/admin/inbox');
   redirect(archived ? '/admin/inbox' : `/admin/inbox/${id}`);
+}
+
+/** Moves a cancellation out of the Inbox list, or back */
+export async function setNoticeArchived(bookingId: string, archived: boolean) {
+  const me = await requireStaff(['admin']);
+  const key = noticeKey(bookingId);
+  await db()`insert into inbox_state (email_id, read_at, read_by, archived_at) values (${key}, now(), ${me.name}, ${archived ? new Date() : null})
+             on conflict (email_id) do update set archived_at = ${archived ? new Date() : null}`;
+  revalidatePath('/admin', 'layout');
+  redirect(archived ? '/admin/inbox' : `/admin/inbox/cancelled/${bookingId}`);
 }
