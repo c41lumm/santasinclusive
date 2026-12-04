@@ -6,6 +6,7 @@ import { bookingContact } from '@/lib/booking-contact';
 import { isToken } from '@/lib/public-data';
 import { send } from '@/lib/notify/send';
 import { templates } from '@/lib/notify/templates';
+import { alertLateCancellation } from '@/lib/notify/late-cancel-alert';
 import { dbCode, messages, problem, text, ticked, zodErrors, type FormState } from '@/lib/forms';
 
 // Each action is bound to the family's link token; the database checks the token on every call.
@@ -49,6 +50,7 @@ export async function cancelBooking(token: string, _prev: FormState, _fd: FormDa
     return problem(messages[dbCode(e)]);
   }
   if (c) await send(c.to, templates.cancelled(c.visit), { booking_id: c.bookingId, template: 'cancelled' });
+  if (c) await alertLateCancellation(c.bookingId, null);
   redirect(`/booking/${token}?done=cancelled`);
 }
 

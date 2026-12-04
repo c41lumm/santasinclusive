@@ -26,6 +26,9 @@ export const placeholders = {
   shifts: { label: 'Their shifts, one per line', sample: 'Monday 14 December, Morning\nWednesday 16 December, Afternoon' },
   book_link: { label: 'Link to book', sample: `${site()}/#book` },
   sign_in_link: { label: 'Link to set a password', sample: `${site()}/staff/reset` },
+  cancelled_by: { label: 'Who cancelled', sample: 'the family' },
+  what_next: { label: 'What happens to the time', sample: 'It has been offered to the next family on the waitlist.' },
+  admin_link: { label: 'Link to the day on Bookings', sample: `${site()}/admin/bookings?day=2026-12-12` },
 } as const;
 export type Placeholder = keyof typeof placeholders;
 
@@ -165,6 +168,13 @@ export const messageDefs = {
     body: "Hi {name}, you're on the team at Santa's Inclusive Grotto! 🎄 To see your shifts, sign in with a code we text to this phone: {sign_in_link}",
     vars: ['name', 'sign_in_link'], required: ['sign_in_link'],
   },
+  lateCancelAlert: {
+    label: 'Late cancellation (to admins)', group: 'Other',
+    when: 'To every admin when a visit is cancelled less than 24 hours before it starts. Not sent to whoever cancelled it.',
+    subject: 'Late cancellation: {when}',
+    body: '{name} ({reference}) on {when} has just been cancelled by {cancelled_by}. {what_next} See the day: {admin_link}',
+    vars: ['name', 'when', 'reference', 'cancelled_by', 'what_next', 'admin_link'], required: ['admin_link'],
+  },
   runningLate: {
     label: 'Santa is running late', group: 'Other', when: 'When helpers send it from Bookings on the day.',
     subject: 'Santa is running a little late',
@@ -224,6 +234,9 @@ export const templates = {
   /** To everyone who asked for an early alert, when booking opens */
   bookingOpen: (name: string) => render('bookingOpen', { name, book_link: `${site()}/#book` }),
   runningLate: () => render('runningLate', {}),
+  lateCancelAlert: (a: { name: string; when: string; reference: string; cancelledBy: string; whatNext: string; day: string }) =>
+    render('lateCancelAlert', { name: a.name, when: a.when, reference: a.reference, cancelled_by: a.cancelledBy, what_next: a.whatNext,
+      admin_link: `${site()}/admin/bookings?day=${a.day}` }),
   helperWelcomeText: (name: string) => render('helperWelcomeText', { name, sign_in_link: `${site()}/staff/sign-in/text` }),
   groupBooked: (name: string, when: string, reference: string) => render('groupBooked', { name, when, reference, directions }),
   toyDonationThanks: (name: string) => render('toyDonationThanks', { name }),
