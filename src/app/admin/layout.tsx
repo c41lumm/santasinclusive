@@ -13,6 +13,7 @@ const items: NavItem[] = [
   { href: '/admin', label: 'Dashboard' },
   { href: '/admin/inbox', label: 'Inbox' },
   { href: '/admin/bookings', label: 'Bookings' },
+  { href: '/admin/cancellations', label: 'Cancellations' },
   { href: '/admin/checks', label: 'Checks' },
   { href: '/admin/times', label: 'Visit times' },
   { href: '/admin/waitlist', label: 'Waitlist' },
