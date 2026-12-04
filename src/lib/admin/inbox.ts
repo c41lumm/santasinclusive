@@ -1,6 +1,7 @@
 import 'server-only';
 import { Resend } from 'resend';
 import { db } from '@/lib/db';
+import { isDmarcReport } from './dmarc';
 
 /** Emails sent to the grotto's own addresses. Resend receives and keeps them; inbox_state records read, replied and archived. */
 
@@ -12,15 +13,16 @@ export type InboxItem = {
 };
 type State = { email_id: string; read_at: string | null; replied_at: string | null; replied_by: string | null; archived_at: string | null };
 
-/** The newest received emails (up to 300), with what has been done with each */
+/** The newest received emails (up to 300, not counting DMARC reports, which are left out), with what has been done with each */
 export async function inbox(): Promise<InboxItem[]> {
   const r = resend();
   const all: InboxItem[] = [];
   let after: string | undefined;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 6 && all.length < 300; i++) {
     const { data, error } = await r.emails.receiving.list({ limit: 100, ...(after ? { after } : {}) });
     if (error) throw new Error(`${error.name}: ${error.message}`);
     for (const e of data.data) {
+      if (isDmarcReport(e.from, e.subject ?? '')) continue;
       all.push({ id: e.id, from: e.from, to: e.received_for?.length ? e.received_for : e.to, subject: e.subject || '(no subject)',
         created_at: e.created_at, attachments: e.attachments?.length ?? 0, read_at: null, replied_at: null, replied_by: null, archived_at: null });
     }
