@@ -6,6 +6,7 @@ import { asStaff, db } from '@/lib/db';
 import { contactForBooking, daySlots, isUuid, missingDetailsDue } from '@/lib/admin/data';
 import { send } from '@/lib/notify/send';
 import { templates } from '@/lib/notify/templates';
+import { alertLateCancellation } from '@/lib/notify/late-cancel-alert';
 import { checkBooking, contactEditSchema } from '@/lib/booking-schema';
 import { bookingInputFromForm } from '@/lib/booking-form-data';
 import { visitWhen } from '@/lib/dates';
@@ -80,11 +81,12 @@ export async function markArrived(id: string) {
 }
 
 export async function cancelBooking(id: string, day: string) {
-  await requireStaff(['admin', 'lead_elf']);
+  const me = await requireStaff(['admin', 'lead_elf']);
   if (!isUuid(id)) return;
   const c = await contactForBooking(id); // before cancelling, for the time in the message
   await asStaff((sql) => [sql`select admin_cancel_booking(${id}::uuid)`]);
   if (c) await send({ email: c.email, phone: c.phone, channels: c.channels }, templates.cancelled(c.visit), { booking_id: id, template: 'cancelled' });
+  await alertLateCancellation(id, { userId: me.userId, name: me.name });
   revalidatePath('/admin/bookings');
   redirect(`/admin/bookings?day=${day}`);
 }
