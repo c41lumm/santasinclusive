@@ -53,11 +53,11 @@ export async function getBooking(token: string): Promise<Booking | null> {
   return (rows[0]?.b as Booking | null) ?? null;
 }
 
-export type Offer = { status: string; day: string; starts_at: string; until: string; expired: boolean };
+export type Offer = { status: string; day: string; starts_at: string; until: string; expired: boolean; open_call: boolean; gone: boolean };
 export async function getOffer(token: string): Promise<Offer | null> {
   if (!isToken(token)) return null;
   const [rows] = await asPublic((sql) => [sql`
-    select status, day::text as day, starts_at, to_char(expires_at at time zone 'Europe/London', 'HH24:MI') as until, expired
+    select status, day::text as day, starts_at, to_char(expires_at at time zone 'Europe/London', 'HH24:MI') as until, expired, open_call, gone
     from get_offer(${token}::uuid)`]);
   return (rows[0] as Offer | undefined) ?? null;
 }

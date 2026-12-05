@@ -131,6 +131,14 @@ export const messageDefs = {
     body: "Good news from Santa's Inclusive Grotto. A visit has opened on {when}. It is held for you until {until}. Tap to claim it: {claim_link}",
     vars: ['when', 'until', 'claim_link'], required: ['claim_link'],
   },
+  waitlistOpenOffer: {
+    label: 'A time has opened up on the day', group: 'Waitlist',
+    when: 'When a time opens on the day or the day before. It goes to everyone waiting for that day, and the first to claim it gets it.',
+    subject: 'A visit to Santa has opened up',
+    body: "Good news from Santa's Inclusive Grotto. A visit has opened on {when}. We have let everyone on the waitlist for that day know, " +
+      'and the first family to claim it gets it. Tap to claim it: {claim_link}',
+    vars: ['when', 'claim_link'], required: ['claim_link'],
+  },
   bookingOpen: {
     label: 'Early alert: booking is open', group: 'Other', when: 'When an admin sends early alerts on the Early alerts page.',
     subject: "🎅 Booking is now open at Santa's Inclusive Grotto",
@@ -237,6 +245,7 @@ export const templates = {
   claimed: (v: Visit) => render('claimed', visit(v)),
   waitlistJoined: (day: string, leaveToken: string) => render('waitlistJoined', { day, leave_link: `${site()}/waitlist/leave/${leaveToken}` }),
   waitlistOffer: (when: string, claimToken: string, until: string) => render('waitlistOffer', { when, until, claim_link: `${site()}/claim/${claimToken}` }),
+  waitlistOpenOffer: (when: string, claimToken: string) => render('waitlistOpenOffer', { when, claim_link: `${site()}/claim/${claimToken}` }),
   /** A volunteer's shifts for the week, one per line */
   rota: (name: string, week: string, lines: string[]) => render('rota', { name, week, shifts: lines.join('\n') }),
   /** To everyone who asked for an early alert, when booking opens */
