@@ -30,6 +30,7 @@ export const messages: Record<string, string> = {
   NOT_FOUND: 'We could not find this booking. Please use the link in your latest message from us.',
   TOO_LATE: 'This visit has already started, so it cannot be changed here. Please speak to an elf.',
   OFFER_EXPIRED: 'Sorry, this offer has ended and the time has passed to the next family.',
+  OFFER_TAKEN: 'Sorry, another family claimed this time first. You are still on the waitlist for that day, and we will message you if another time opens.',
   ALREADY_BOOKED: 'You already have a visit booked. We have sent its details to you.',
   NOT_VERIFIED: `We could not check the form was sent by a person. Please refresh the page and try again. If it still does not work, please email us at ${process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'elf@santasinclusivegrotto.co.uk'}.`,
   TOO_MANY: 'There have been too many attempts from your connection. Please wait a while and try again.',
