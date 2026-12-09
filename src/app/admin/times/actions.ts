@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireStaff } from '@/lib/auth/staff';
 import { asStaff } from '@/lib/db';
 import { problem, text, type FormState } from '@/lib/forms';
+import { visitWhen } from '@/lib/dates';
 
 const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const plan = z.object({
@@ -42,7 +43,11 @@ export async function saveTimes(_prev: FormState, fd: FormData): Promise<FormSta
   } catch (e) {
     const msg = e instanceof Error ? e.message : '';
     if (msg.includes('BOOKINGS_AFFECTED')) {
-      return problem('Nothing was saved: some families are booked at times these changes would remove or block. Move those families first (on Bookings), then save again.');
+      // The database lists the clashes as "2026-12-12 14:00, ..."
+      const detail = String((e as { detail?: unknown }).detail ?? '');
+      const when = detail.split(', ').map((x) => x.trim().split(' ')).filter(([d, t]) => d && t).map(([d, t]) => visitWhen(d, t));
+      const list = when.length ? ` Families are booked on ${when.join('; ')}.` : '';
+      return problem(`Nothing was saved: these changes would remove or block times that families have booked.${list} Move those families first (on Bookings), then save again.`);
     }
     return problem('Nothing was saved. Please try again.');
   }

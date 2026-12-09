@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ActionForm } from '@/components/form';
 import { slotTimes } from '@/lib/slots';
-import { dayName, dayParts } from '@/lib/dates';
+import { dayName, dayParts, visitWhen } from '@/lib/dates';
 import type { FormState } from '@/lib/forms';
 
 type Day = { day: string; opens_at: string; closes_at: string; closed: boolean; own_breaks: boolean };
@@ -52,8 +52,9 @@ export function TimesEditor(props: Props) {
   const toggleBreak = (t: string) => {
     if (!cur) return;
     const flip = (list: string[]) => (list.includes(t) ? list.filter((x) => x !== t) : [...list, t].sort());
-    if (cur.own_breaks) setDayBreaks((b) => ({ ...b, [cur.day]: flip(b[cur.day] ?? []) }));
-    else setEveryDay(flip);
+    // Tapping a time only ever changes this day: a day on the shared breaks gets its own copy first
+    setDayBreaks((b) => ({ ...b, [cur.day]: flip(cur.own_breaks ? b[cur.day] ?? [] : [...everyDay]) }));
+    if (!cur.own_breaks) setDay({ own_breaks: true });
   };
   const toggleOwn = () => {
     if (!cur) return;
@@ -71,6 +72,10 @@ export function TimesEditor(props: Props) {
     every_day_breaks: everyDay, day_breaks: Object.fromEntries(days.filter((d) => d.own_breaks).map((d) => [d.day, dayBreaks[d.day] ?? []])) };
   const bookedNow = cur ? props.booked[cur.day] ?? [] : [];
   const lost = cur ? bookedNow.filter((t) => !timesFor(cur).some((x) => x.startsAt === t && !x.blocked)) : [];
+  // Clashes on every other day still to come, since "Same breaks every day" and copied hours change other days too
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const lostElsewhere = days.filter((d) => d.day !== sel && d.day >= today).flatMap((d) =>
+    (props.booked[d.day] ?? []).filter((t) => !timesFor(d).some((x) => x.startsAt === t && !x.blocked)).map((t) => visitWhen(d.day, t)));
 
   return (
     <ActionForm action={props.action} submitLabel="Save changes"
@@ -145,7 +150,7 @@ export function TimesEditor(props: Props) {
                   </div>
                   <div className="admin-head" style={{ marginBottom: 10 }}>
                     <div><p style={{ fontWeight: 700, margin: 0 }}>Times on this day</p>
-                      <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>Tap a time to block it for a break, tap again to open it.</p></div>
+                      <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>Tap a time to block it on this day only, tap again to open it.</p></div>
                     <button type="button" className={`chip${cur.own_breaks ? '' : ' on'}`} aria-pressed={!cur.own_breaks} onClick={toggleOwn}>
                       {cur.own_breaks ? 'Breaks for this day only' : 'Same breaks every day'}
                     </button>
@@ -165,6 +170,12 @@ export function TimesEditor(props: Props) {
               {lost.length ? (
                 <p className="notice" style={{ marginTop: 16 }} role="status">
                   Families are booked at {lost.join(', ')} on this day, which these hours would remove or block. Move them first, or saving will be refused.
+                </p>
+              ) : null}
+              {lostElsewhere.length ? (
+                <p className="notice" style={{ marginTop: 16 }} role="status">
+                  These changes also affect other days where families are booked: {lostElsewhere.join('; ')}. Saving will be refused until
+                  they are moved.
                 </p>
               ) : null}
               <div className="a-note" style={{ marginTop: 16 }}>
