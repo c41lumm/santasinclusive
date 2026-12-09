@@ -489,6 +489,11 @@ a.a-mail:hover { background: #f7fbf8; color: var(--text); }
 .a-mail .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--green); margin-right: 8px; vertical-align: middle; }
 .a-mail .muted { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
 .a-mail .when { color: var(--muted); font-size: 0.9rem; text-align: right; }
+.a-mail.cancel .who { color: var(--red); }
+.a-mail.cancel .who svg, .bell-new svg { vertical-align: -3px; margin-right: 4px; }
+.bell-new { color: var(--red); font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+.nav-count { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--red); color: #fff; font-size: 0.78rem; font-weight: 700; }
+.nav-count svg { vertical-align: 0; }
 @media (max-width: 40rem) { .a-mail { grid-template-columns: minmax(0, 1fr) auto; } .a-mail .subj { grid-column: 1 / -1; grid-row: 2; } .a-mail .state { display: none; } .a-mail .to { display: none; } }
 
 .give-switch { display: flex; gap: 6px; padding: 5px; background: var(--pale-green, #eef7f1); border-radius: 999px; margin-bottom: 28px; width: fit-content; max-width: 100%; }
